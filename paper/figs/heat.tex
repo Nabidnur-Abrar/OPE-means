@@ -1,0 +1,18 @@
+% Hit rate (share of runs that reach the best solution found) per version. (a) development seeds 1-20,
+% (b) the paper's 10 seeds (never used for tuning), all 10 datasets.
+\pgfplotsset{heat/.style={colormap={hit}{rgb255(0cm)=(196,65,58); rgb255(1cm)=(240,190,120); rgb255(2cm)=(159,211,209); rgb255(3cm)=(14,140,140)},
+  point meta min=0, point meta max=100, enlargelimits=false, axis on top, tick style={draw=none},
+  tick label style={font=\sffamily\footnotesize}, title style={font=\sffamily\small\bfseries}, y dir=reverse,
+  xtick={0,1,2}, xticklabels={v3,v4 {\scriptsize(+L\'evy)},v5 {\scriptsize(+indep.\ samples)}}, xticklabel style={align=center, text width=1.6cm},
+  nodes near coords={\pgfmathprintnumber[fixed,precision=0]{\pgfplotspointmeta}\%}, nodes near coords style={font=\sffamily\scriptsize\bfseries, text=pnavy, anchor=center}}}
+\begin{tikzpicture}
+\begin{axis}[heat, at={(0,0)}, anchor=north west, width=6.6cm, height=6.4cm, title={(a) development seeds 1--20},
+  ytick={0,...,5}, yticklabels={SHUTTLE,SKIN-5,SKIN-10,KDDFULL,SUSY-5,SUSY-10}]
+\addplot[matrix plot*, mesh/cols=3, point meta=explicit] table[x=x, y=y, meta=v] {data/heat_dev.dat};
+\end{axis}
+\begin{axis}[heat, at={(8.4cm,0)}, anchor=north west, width=6.6cm, height=9.0cm, title={(b) paper seeds (held-out seeds)},
+  ytick={0,...,9}, yticklabels={SHUTTLE,SKIN-5,SKIN-10,KDDFULL,SUSY-5,SUSY-10,COVTYPE-5$^\dagger$,COVTYPE-10$^\dagger$,DEEP-5$^\dagger$,DEEP-10$^\dagger$},
+  colorbar, colorbar style={width=0.25cm, ytick={0,50,100}, yticklabels={0\%,50\%,100\%}, tick label style={font=\sffamily\scriptsize}}]
+\addplot[matrix plot*, mesh/cols=3, point meta=explicit] table[x=x, y=y, meta=v] {data/heat_paper.dat};
+\end{axis}
+\end{tikzpicture}

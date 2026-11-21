@@ -1,0 +1,56 @@
+% The three engineering ideas. (a) Eclipse scoring: a move changes at most two centres, so a row's new distance
+% needs only its three nearest current centres and the new centres. (b) Tidal locking: rows whose bounds keep them
+% on one side of a Voronoi boundary AND of the trimming radius do no work. (c) Independent samples (schematic).
+\begin{tikzpicture}[font=\sffamily\footnotesize]
+% ---------------------------------------------------------------- (a) eclipse
+\begin{scope}
+\node[font=\sffamily\small\bfseries, anchor=west] at (-0.3,4.3) {(a) Eclipse: exact cost of every move};
+\fill[pgrey!15] (-0.2,-0.4) rectangle (5.0,3.9);
+\coordinate (x) at (1.6,1.6);
+\fill[pnavy] (x) circle (2.2pt) node[above left] {row $x$};
+\foreach \p/\n/\c in {(2.6,2.4)/c_1/pteal, (0.4,2.9)/c_2/pteal, (2.9,0.3)/c_3/pteal}{
+  \fill[\c] \p circle (3pt) node[right=1pt, text=pnavy] {$\n$}; \draw[pnavy!50, densely dotted] (x) -- \p;}
+\foreach \p in {(4.6,3.5),(4.4,0.0),(0.1,0.2)}{\fill[pgrey] \p circle (2.2pt);}
+\draw[pred, thick] (2.45,2.25) -- (2.75,2.55) (2.45,2.55) -- (2.75,2.25);
+\fill[porange] (1.0,1.0) circle (3pt) node[below=1pt, text=porange!80!black] {$c'$};
+\draw[-{Stealth}, porange, thick, densely dashed] (4.6,3.5) to[bend right=25] (1.08,1.08);
+\node[align=left, anchor=north west, text width=5.2cm, font=\sffamily\scriptsize] at (-0.2,-0.55)
+  {A move deletes $c_1$ and places $c'$ (re-seed) or replaces two centres (split). With $N_3(x)$ the row's
+   three nearest centres and $T$ the changed ones,
+   \[d'(x)=\min\Bigl(\min_{j\in N_3(x)\setminus T}\|x-c_j\|^2,\ \min_{c'\,\text{new}}\|x-c'\|^2\Bigr)\]
+   is exact, because at most two of the three can change. One Numba pass scores all $k(k{-}1)+3k$ moves on 50k rows,
+   dropping the $z$ largest; L\'evy jumps (2--4 centres) keep 5 nearest.};
+\end{scope}
+% ---------------------------------------------------------------- (b) tidal locking
+\begin{scope}[xshift=6.3cm]
+\node[font=\sffamily\small\bfseries, anchor=west] at (-0.3,4.3) {(b) Tidal locking: most rows do no work};
+\draw[-{Stealth}, gray!70] (0,0) -- (5.4,0) node[below left, text=gray!70!black] {distance to own centre};
+\fill[pteal!25] plot[domain=0:5.2, samples=60, smooth] (\x,{2.6*exp(-((\x-1.5)^2)/0.9)+0.25*exp(-((\x-4.2)^2)/0.5)}) -- (5.2,0) -- (0,0) -- cycle;
+\fill[porange!45, opacity=0.8] (3.05,0) rectangle (3.55,2.9);
+\draw[pred, thick] (3.3,0) -- (3.3,3.05) node[above, text=pred] {$\tau$};
+\draw[{Stealth}-{Stealth}, porange!80!black] (3.05,2.65) -- (3.55,2.65);
+\node[text=porange!80!black, font=\sffamily\scriptsize] at (3.3,3.6) {horizon $\tau\pm D$};
+\node[align=center, text=pteal!70!black] at (1.5,3.3) {locked: kept\\\scriptsize $u(x)<\tau-D$};
+\node[align=center, text=pnavy] at (4.6,1.3) {locked:\\trimmed\\\scriptsize $\ell(x)>\tau+D$};
+\node[align=left, anchor=north west, text width=5.4cm, font=\sffamily\scriptsize] at (-0.2,-0.55)
+  {$D$: the largest centre move this iteration, so the $(n{-}z)$-th distance $\tau$ moves by at most $D$. A row is
+   \emph{locked} if Hamerly's bounds keep its centre and it is surely on one side of the horizon. Only the
+   orange band and Voronoi-boundary rows are recomputed; sums are updated incrementally. Bit-identical to trimmed
+   Lloyd; 13.5\% (SKIN-10) and 6.4\% (SUSY-10) of its distance computations.};
+\end{scope}
+% ---------------------------------------------------------------- (c) independent samples
+\begin{scope}[xshift=12.8cm]
+\node[font=\sffamily\small\bfseries, anchor=west] at (-0.3,4.3) {(c) A trap belongs to a sample};
+\draw[-{Stealth}, gray!70] (0,0) -- (5.0,0) node[below left, text=gray!70!black] {centre configuration};
+\draw[-{Stealth}, gray!70] (0,0) -- (0,3.7) node[above right, text=gray!70!black] {sample cost};
+\draw[pblue, thick] plot[smooth, tension=0.6] coordinates {(0.2,2.2)(0.7,1.6)(1.3,1.0)(1.9,1.7)(2.5,3.0)(3.1,2.4)(3.8,0.85)(4.4,1.8)(4.9,3.4)} node[right, font=\sffamily\scriptsize] {A};
+\draw[pteal, thick] plot[smooth, tension=0.6] coordinates {(0.2,1.75)(0.7,1.5)(1.3,1.4)(1.9,1.33)(2.5,1.2)(3.1,0.95)(3.8,0.5)(4.4,1.3)(4.9,2.9)} node[right, font=\sffamily\scriptsize] {B};
+\fill[pblue] (1.3,1.0) circle (2.4pt) node[below=2pt, text=pblue, font=\sffamily\scriptsize] {trap on A};
+\fill[pteal] (3.8,0.5) circle (2.4pt) node[below=2pt, text=pteal!70!black, font=\sffamily\scriptsize] {optimum};
+\draw[-{Stealth}, pteal!70!black, densely dashed] (1.4,1.6) to[bend left=12] (3.6,0.75);
+\node[font=\sffamily\scriptsize, text=pteal!70!black] at (2.4,2.05) {descent on B};
+\node[align=left, anchor=north west, text width=5.0cm, font=\sffamily\scriptsize] at (-0.2,-0.55)
+  {Schematic. On SUSY-5, two starts on the \emph{same} 500k sample miss the same seeds; giving the second start its
+   \emph{own} sample removes the trap (dev hits 18/20 $\to$ 20/20). The starts are compared on all rows.};
+\end{scope}
+\end{tikzpicture}

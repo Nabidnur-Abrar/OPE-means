@@ -1,0 +1,18 @@
+% Every paired run: excess robust cost of each baseline run over OPE-means v5 on the same seed (log scale).
+\begin{tikzpicture}
+\begin{axis}[width=15.5cm, height=8.4cm, xmode=log, xmin=0.004, xmax=150, ymin=-0.6, ymax=9.6, y dir=reverse,
+  ytick={0,...,9}, yticklabels={SHUTTLE,SKIN-5,SKIN-10,KDDFULL,SUSY-5,SUSY-10,COVTYPE-5$^\dagger$,COVTYPE-10$^\dagger$,DEEP-5$^\dagger$,DEEP-10$^\dagger$},
+  xlabel={baseline cost above OPE-means on the same seed (\%, log scale)}, tick label style={font=\sffamily\footnotesize},
+  label style={font=\sffamily\small}, xtick={0.01,0.1,1,10,100}, xticklabels={0.01,0.1,1,10,100},
+  grid=major, grid style={gray!18}, axis line style={gray!60}, tick style={gray!60},
+  legend style={font=\sffamily\scriptsize, at={(0.5,1.02)}, anchor=south, draw=gray!40, fill=white, fill opacity=0.92, text opacity=1, legend columns=6},
+  scatter/classes={0={mark=*,pgrey,mark size=1.5pt}, 1={mark=*,porange,mark size=1.5pt}, 2={mark=square*,porange!60!pred,mark size=1.3pt},
+                   3={mark=triangle*,pblue,mark size=1.8pt}, 4={mark=diamond*,pblue!50!pnavy,mark size=1.8pt}, 5={mark=pentagon*,pred,mark size=1.6pt}}]
+\fill[pteal!10] (axis cs:0.004,-0.6) rectangle (axis cs:150,5.5);
+\draw[gray!55, dashed] (axis cs:0.004,5.5) -- (axis cs:150,5.5);
+\node[font=\sffamily\scriptsize\itshape, text=pteal!60!black, anchor=south east] at (axis cs:140,5.45) {development datasets};
+\node[font=\sffamily\scriptsize\itshape, text=gray!60!black, anchor=north east] at (axis cs:140,5.55) {$\dagger$ held out: never used in development};
+\addplot[scatter, only marks, scatter src=explicit symbolic, opacity=0.85] table[x=x, y=y, meta=a] {data/excess.dat};
+\legend{$k$-means++, OKMeans, OKMeans2, OKMeans (FAISS), OKMeans2 (FAISS), TIKMeans}
+\end{axis}
+\end{tikzpicture}

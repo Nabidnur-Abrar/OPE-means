@@ -1,0 +1,26 @@
+% 2-D illustration (synthetic: 7 Gaussian clusters + 1% uniform outliers, k = 7, z = 1%), computed by
+% paper_ope/tools/trace_runs.py. (a) the worst of 40 OKMeans seeds: Lloyd cannot move a centre across the
+% plane, so two centres share one cluster while another centre covers two. (b) OPE-means: every cluster gets
+% one centre; the z rows it drops (red) are the uniform outliers.
+\begin{tikzpicture}
+\begin{groupplot}[group style={group size=2 by 1, horizontal sep=0.7cm}, width=7.4cm, height=7.0cm,
+  xmin=-6, xmax=10, ymin=-7.5, ymax=8, axis equal image, ticks=none, axis line style={gray!50},
+  title style={font=\sffamily\small\bfseries, align=center}]
+\nextgroupplot[title={(a) OKMeans, worst of \getv{toyN} seeds\\\mdseries\footnotesize robust cost $\getv{toyBadMax}\times$ the optimum}]
+\addplot[only marks, mark=*, mark size=0.45pt, pgrey!70] table {data/toy_points.dat};
+\addplot[only marks, mark=x, mark size=1.6pt, pgrey] table[x=x, y=y] {data/toy_outliers.dat};
+\addplot[only marks, mark=+, mark size=3pt, thick, pnavy] table {data/toy_true.dat};
+\addplot[only marks, mark=*, mark size=3.6pt, porange, draw=white, line width=0.6pt] table {data/toy_okm.dat};
+\draw[pred, thick, densely dashed] (axis cs:5.2,4.0) ellipse [x radius=1.7, y radius=1.4];
+\node[font=\sffamily\scriptsize, text=pred, align=center, anchor=south] at (axis cs:4.0,5.5) {two centres in one cluster};
+\draw[pred, thick, densely dashed, rotate around={45:(axis cs:4.75,-2.05)}] (axis cs:4.75,-2.05) ellipse [x radius=3.4, y radius=1.35];
+\node[font=\sffamily\scriptsize, text=pred, align=center] at (axis cs:2.2,-6.5) {one centre for two clusters};
+\nextgroupplot[title={(b) OPE-means v5\\\mdseries\footnotesize lowest cost of all 41 runs}, legend style={font=\sffamily\scriptsize, at={(1.03,1)}, anchor=north west, draw=gray!40}]
+\addplot[only marks, mark=*, mark size=0.45pt, pgrey!70] table {data/toy_points.dat};
+\addplot[only marks, mark=x, mark size=1.6pt, pgrey, forget plot] table[x=x, y=y, restrict expr to domain={\thisrow{trimmed}}{0:0}] {data/toy_outliers.dat};
+\addplot[only marks, mark=x, mark size=1.8pt, pred, thick] table[x=x, y=y, restrict expr to domain={\thisrow{trimmed}}{1:1}] {data/toy_outliers.dat};
+\addplot[only marks, mark=+, mark size=3pt, thick, pnavy] table {data/toy_true.dat};
+\addplot[only marks, mark=*, mark size=3.6pt, pteal, draw=white, line width=0.6pt] table {data/toy_ope.dat};
+\legend{inlier rows, dropped (trimmed) rows, true cluster means, OPE-means centres}
+\end{groupplot}
+\end{tikzpicture}

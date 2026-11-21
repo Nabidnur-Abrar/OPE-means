@@ -1,0 +1,23 @@
+% Search trajectories of OPE-means v5, paper seed 42 (bit-identical to the benchmark run): sample cost after
+% each accepted move, relative to the lowest sample cost reached; one line per start.
+\begin{tikzpicture}
+\begin{groupplot}[group style={group size=4 by 1, horizontal sep=1.0cm}, width=4.6cm, height=4.6cm,
+  ymode=log, ymin=0.0005, ymax=80, xmin=-0.4, xmax=5.4, xtick distance=1, xlabel={accepted move}, tick label style={font=\sffamily\scriptsize},
+  label style={font=\sffamily\footnotesize}, title style={font=\sffamily\small\bfseries}, grid=major, grid style={gray!18},
+  axis line style={gray!60}, ytick={0.001,0.01,0.1,1,10}, yticklabels={$\le$0.001,0.01,0.1,1,10},
+  scatter/classes={0={mark=*,pgrey,mark size=1.8pt}, 1={mark=*,pteal,mark size=2.2pt}, 2={mark=square*,pblue,mark size=1.9pt}, 3={mark=diamond*,porange,mark size=2.8pt}}]
+\nextgroupplot[title=SHUTTLE, ylabel={full-data cost, \% above final}]
+\pgfplotsforeachungrouped \s in {0,1,2}{\addplot[gray!60, thin, forget plot] table[x=step, y expr={max(\thisrow{rel},0.0007)}, restrict expr to domain={\thisrow{start}}{\s:\s}] {data/trace_SHUTTLE.dat};}
+\addplot[scatter, only marks, scatter src=explicit symbolic] table[x=step, y expr={max(\thisrow{rel},0.0007)}, meta=fam] {data/trace_SHUTTLE.dat};
+\nextgroupplot[title=SKIN-10]
+\pgfplotsforeachungrouped \s in {0,1,2}{\addplot[gray!60, thin, forget plot] table[x=step, y expr={max(\thisrow{rel},0.0007)}, restrict expr to domain={\thisrow{start}}{\s:\s}] {data/trace_SKIN-10.dat};}
+\addplot[scatter, only marks, scatter src=explicit symbolic] table[x=step, y expr={max(\thisrow{rel},0.0007)}, meta=fam] {data/trace_SKIN-10.dat};
+\nextgroupplot[title=KDDFULL]
+\pgfplotsforeachungrouped \s in {0,1}{\addplot[gray!60, thin, forget plot] table[x=step, y expr={max(\thisrow{rel},0.0007)}, restrict expr to domain={\thisrow{start}}{\s:\s}] {data/trace_KDDFULL.dat};}
+\addplot[scatter, only marks, scatter src=explicit symbolic] table[x=step, y expr={max(\thisrow{rel},0.0007)}, meta=fam] {data/trace_KDDFULL.dat};
+\nextgroupplot[title=SUSY-10, legend style={font=\sffamily\scriptsize, at={(1.05,1)}, anchor=north west, draw=gray!40}]
+\pgfplotsforeachungrouped \s in {0,1}{\addplot[gray!60, thin, forget plot] table[x=step, y expr={max(\thisrow{rel},0.0007)}, restrict expr to domain={\thisrow{start}}{\s:\s}] {data/trace_SUSY-10.dat};}
+\addplot[scatter, only marks, scatter src=explicit symbolic] table[x=step, y expr={max(\thisrow{rel},0.0007)}, meta=fam] {data/trace_SUSY-10.dat};
+\legend{start (seed + Lloyd), split move, re-seed move, L\'evy flight}
+\end{groupplot}
+\end{tikzpicture}

@@ -1,0 +1,21 @@
+\documentclass[border=6pt]{standalone}
+\usepackage[T1]{fontenc}
+\IfFileExists{lmodern.sty}{\usepackage{lmodern}}{}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{xcolor}
+\usepackage{tikz,pgfplots}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,shapes.misc,calc,fit,backgrounds,decorations.pathreplacing,patterns,3d,quotes}
+\usepgfplotslibrary{groupplots,fillbetween}
+\pgfplotsset{compat=1.18}
+\definecolor{pnavy}{HTML}{16233F}\definecolor{pteal}{HTML}{0E8C8C}\definecolor{plight}{HTML}{9FD3D1}
+\definecolor{pmid}{HTML}{3FA7A5}\definecolor{pblue}{HTML}{3567D6}\definecolor{porange}{HTML}{DD7A1E}
+\definecolor{pred}{HTML}{C4413A}\definecolor{pgrey}{HTML}{8A94A6}\definecolor{pbg}{HTML}{EEF2F7}
+\newcommand{\OPE}{\textsc{OPE}-means}
+\newcommand{\E}{\mathbb{E}}\newcommand{\R}{\mathbb{R}}
+\IfFileExists{macros.tex}{\input{macros.tex}}{}
+\providecommand{\cref}[1]{Sec.~3}
+\newcommand{\getv}[1]{\ifcsname #1\endcsname\csname #1\endcsname\else\textbf{??}\fi}
+\usepackage{Box}\usepackage{Ball}
+\begin{document}
+\input{\figfile}
+\end{document}

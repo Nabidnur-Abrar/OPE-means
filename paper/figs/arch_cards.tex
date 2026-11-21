@@ -1,0 +1,84 @@
+% Architecture cards in the style of S. Raschka's LLM architecture gallery: one card per method, input at the
+% bottom, the repeated block coloured, zoom-in callouts at the side. Teal = new in OPE-means.
+\begin{tikzpicture}[
+  font=\sffamily\small,
+  card/.style={rounded corners=10pt, fill=gray!8, draw=gray!45, line width=0.6pt},
+  core/.style={rounded corners=8pt, line width=0.8pt},
+  sub/.style={rounded corners=3pt, draw=gray!55, fill=white, minimum width=4.5cm, minimum height=0.74cm,
+              align=center, font=\sffamily\footnotesize, line width=0.5pt},
+  subnew/.style={sub, minimum width=5.3cm, draw=pteal, fill=pteal!9, line width=1.1pt},
+  subwarn/.style={sub, draw=pred!70, fill=pred!6, line width=0.9pt},
+  io/.style={rounded corners=3pt, draw=gray!60, fill=white, minimum width=4.7cm, minimum height=0.7cm,
+             align=center, font=\sffamily\footnotesize},
+  up/.style={-{Stealth[length=2.2mm]}, line width=0.7pt, draw=pnavy!80},
+  call/.style={rounded corners=4pt, draw=#1, fill=white, line width=0.6pt, align=left,
+               font=\sffamily\scriptsize, text width=4.9cm, inner sep=4pt},
+  link/.style={draw=#1, line width=0.5pt, densely dotted},
+  ttl/.style={font=\sffamily\bfseries\large},
+  tag/.style={font=\sffamily\scriptsize\itshape, text=gray!70!black}]
+
+% ================================================================ OKMeans card (left)
+\begin{scope}[xshift=0cm]
+\node[ttl, text=pnavy] at (0,12.35) {OKMeans / OKMeans2};
+\node[font=\sffamily\scriptsize, text=gray!70!black] at (0,11.9) {Jiang \& Zhou, NeurIPS 2026 \;·\; authors' code, commit d820666};
+\draw[card] (-3.05,-0.35) rectangle (3.05,11.55);
+\node[io] (oD) at (0,0.35) {data $X\in\mathbb{R}^{n\times d}$, \;$k$ centres, \;$z$ outliers};
+\node[io] (oS) at (0,1.45) {uniform coreset, $m=10$k--$70$k rows, $z'=zm/n$};
+\draw[core, fill=pnavy!10, draw=pnavy!60] (-2.65,2.2) rectangle (2.65,5.35);
+\node[tag, rotate=90, font=\sffamily\scriptsize\bfseries\itshape] at (-2.88,3.8) {outlier filter};
+\node[sub] (oK) at (0,2.85) {\textbf{KNN score}: $2z'$-th-neighbour distance};
+\node[sub] (oT) at (0,4.55) {\textbf{drop} the $z'$ highest scores};
+\draw[core, fill=pnavy!10, draw=pnavy!60] (-2.65,5.75) rectangle (2.65,8.95);
+\node[tag, rotate=90, font=\sffamily\scriptsize\bfseries\itshape] at (-2.88,7.35) {plain $k$-means};
+\node[subwarn] (oP) at (0,6.4) {\textbf{$k$-means++} ($D^2$) seeding, one draw};
+\node[subwarn] (oL) at (0,8.1) {\textbf{Lloyd} to convergence ($\le100$ it.)};
+\node[sub] (oA) at (0,9.75) {\textbf{assign all $n$ rows}, drop $z$ farthest};
+\node[io] (oO) at (0,10.85) {centres $C\in\mathbb{R}^{k\times d}$};
+\foreach \a/\b in {oD/oS, oS/oK, oK/oT, oT/oP, oP/oL, oL/oA, oA/oO} \draw[up] (\a) -- (\b);
+\node[call=pnavy!70, anchor=east] (c1) at (-3.45,2.85) {\textbf{Guarantee:} a constant-factor reduction of robust $k$-means to $k$-means, under a minimum-cluster-size assumption};
+\node[call=pred!70, anchor=east] (c2) at (-3.45,7.25) {\textbf{One local optimum per seed.}\\Lloyd only moves each centre to its cluster mean: two centres sharing one cluster, or one centre covering two, are never fixed.\\[2pt]\textbf{Result: a seed lottery} (SHUTTLE: best $6.26\mathrm{e}4$, worst $8.24\mathrm{e}4$)};
+\node[call=pnavy!70, anchor=east] (c3) at (-3.45,9.75) {\textbf{Metric} (\texttt{cost\_colorless}): squared distance to the nearest centre, the $z$ largest dropped, all rows, float64};
+\draw[link=pnavy!70] (c1.east) -- (oK.west); \draw[link=pred!70] (c2.east) -- ($(oP.west)!0.5!(oL.west)$); \draw[link=pnavy!70] (c3.east) -- (oA.west);
+\end{scope}
+
+% ================================================================ OPE-means card (right)
+\begin{scope}[xshift=8.3cm]
+\node[ttl, text=pteal] at (0,12.35) {\OPE{} v5 (ARIES \#2)};
+\node[font=\sffamily\scriptsize, text=gray!70!black] at (0,11.9) {teal = new \;·\; CPU only \;·\; Numba kernels};
+\draw[card] (-3.45,-0.35) rectangle (3.45,11.55);
+\node[io] (pD) at (0,0.35) {data $X\in\mathbb{R}^{n\times d}$, \;$k$ centres, \;$z$ outliers};
+\node[subnew] (pS) at (0,1.45) {\textbf{independent starts}, each on its own sample};
+\node[sub] (pT) at (0,2.55) {\textbf{trimmed $D^2$} seeding (50k rows)};
+\draw[core, fill=pteal!13, draw=pteal] (-3.0,3.25) rectangle (3.0,8.15);
+\node[tag, rotate=90, font=\sffamily\scriptsize\bfseries\itshape] at (-3.22,5.7) {$\times$ until no move lowers the cost};
+\node[subnew] (pM) at (0,3.85) {\textbf{all moves}: $k(k{-}1)$ splits + $3k$ re-seeds};
+\node[subnew] (pE) at (0,5.0) {\textbf{eclipse}: exact one-shot cost, all moves};
+\node[subnew] (pF) at (0,6.15) {\textbf{funnel}: top 10 $\to$ 3 Lloyd steps $\to$ top 1};
+\node[subnew] (pA) at (0,7.3) {\textbf{accept} if the sample cost drops};
+\node[subnew] (pL) at (0,8.8) {\textbf{L\'evy flight}: 2-centre jumps ($\le3$)};
+\node[subnew] (pG) at (0,9.85) {\textbf{tidal-locking} trimmed Lloyd, all rows};
+\node[io] (pO) at (0,10.85) {best start by \textbf{full-data} cost $\to$ $C$};
+\foreach \a/\b in {pD/pS, pS/pT, pT/pM, pM/pE, pE/pF, pF/pA, pA/pL, pL/pG, pG/pO} \draw[up] (\a) -- (\b);
+\draw[up, rounded corners=4pt] (pA.east) -- ++(0.45,0) |- ([yshift=-2pt]pM.east);
+\draw[up, rounded corners=4pt, draw=porange] (pL.east) -- ++(0.75,0) |- ([yshift=3pt]pM.east);
+% callouts
+\node[call=pteal, anchor=west] (d0) at (3.85,1.05) {\textbf{Starts:} 3 on the whole data if $n\le500$k; else 2, each on its \emph{own} 500k uniform sample (a trap belongs to a sample)};
+\node[call=pteal, anchor=north west] (d1) at (3.85,4.5) {\textbf{Two move families}\\split $s$ along its principal axis, $c_s\pm\sqrt{2/\pi}\,\sigma_1u_1$, and delete $t$\\delete $t$, re-seed it at a trimmed-$D^2$ draw\\[24pt]\mbox{}};
+\begin{scope}[shift={(5.6,2.72)}, rotate=12, scale=0.5]
+  \draw[fill=pteal!12, draw=pteal] (0,0) ellipse (1.6 and 0.55);
+  \draw[-{Stealth}, pnavy, thick] (-1.8,0) -- (1.9,0);
+  \fill[pnavy] (0,0) circle (1.6pt);
+  \foreach \s in {1,-1}{\fill[pteal] (\s*0.8,0) circle (3pt);}
+\end{scope}
+\begin{scope}[shift={(7.4,2.67)}, scale=0.5]
+  \fill[gray!25] (0,0) circle (0.5); \draw[pred, thick] (-0.25,-0.25) -- (0.25,0.25) (-0.25,0.25) -- (0.25,-0.25);
+  \draw[-{Stealth}, porange, thick, densely dashed] (0.4,0.2) to[bend left=30] (1.8,0.4);
+  \fill[porange] (1.9,0.4) circle (3pt);
+\end{scope}
+\node[call=pteal, anchor=south west] (d2) at (3.85,4.75) {\textbf{Eclipse kernel:} a move changes $\le2$ centres, so each row's new distance is $\min$(its unchanged nearest of the 3 nearest, the new centres): the exact robust cost of all 120 moves in one Numba pass};
+\node[call=porange, anchor=west] (d3) at (3.85,7.75) {\textbf{L\'evy flight:} when no single move helps, re-place \emph{two} centres at once (all $\binom{k}{2}\times3$ pairs, 5-nearest eclipse); a success resumes the single-move search};
+\node[call=pteal, anchor=west] (d4) at (3.85,9.85) {\textbf{Tidal locking:} Hamerly bounds + the trimming ``event horizon'' $\tau\pm D$; locked rows do no work, sums updated incrementally; exact, 6--14\% of Lloyd's distances};
+\draw[link=pteal] (d0.west) -- (pS.east); \draw[link=pteal] (d1.west) -- ++(-0.3,0) |- (pM.east);
+\draw[link=pteal] (d2.west) -- (pE.east); \draw[link=porange] (d3.west) -- ++(-0.25,0) |- (pL.east); \draw[link=pteal] (d4.west) -- (pG.east);
+\end{scope}
+\end{tikzpicture}

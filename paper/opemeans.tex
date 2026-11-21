@@ -1,0 +1,624 @@
+\documentclass[10pt]{article}
+\usepackage[a4paper,margin=2.2cm]{geometry}
+\usepackage[T1]{fontenc}
+\IfFileExists{lmodern.sty}{\usepackage{lmodern}}{}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm,bm}
+\usepackage{booktabs,multirow,array}
+\usepackage{graphicx,subcaption}
+\usepackage{xcolor}
+\usepackage{tikz,pgfplots}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,shapes.misc,calc,fit,backgrounds,decorations.pathreplacing,patterns,3d,quotes}
+\usepackage{Box,Ball}% PlotNeuralNet layer styles (MIT, H. Iqbal), see PLOTNEURALNET_LICENSE
+\usepgfplotslibrary{groupplots,fillbetween}
+\pgfplotsset{compat=1.18}
+\usepackage{algorithm}
+\usepackage[noend]{algpseudocode}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=pblue,citecolor=pteal,urlcolor=pblue]{hyperref}
+\usepackage{cleveref}
+\usepackage[section]{placeins}
+
+\definecolor{pnavy}{HTML}{16233F}
+\definecolor{pteal}{HTML}{0E8C8C}
+\definecolor{plight}{HTML}{9FD3D1}
+\definecolor{pmid}{HTML}{3FA7A5}
+\definecolor{pblue}{HTML}{3567D6}
+\definecolor{porange}{HTML}{DD7A1E}
+\definecolor{pred}{HTML}{C4413A}
+\definecolor{pgrey}{HTML}{8A94A6}
+\definecolor{pbg}{HTML}{EEF2F7}
+
+\newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\theoremstyle{remark}\newtheorem{remark}{Remark}
+
+\input{macros.tex}
+\makeatletter\newcommand{\tabin}[1]{\@@input #1 }\makeatother
+\newcommand{\getv}[1]{\ifcsname #1\endcsname\csname #1\endcsname\else\textbf{??}\fi}
+\newcommand{\figwhen}[2]{\IfFileExists{#1}{#2}{\fbox{\parbox{0.8\linewidth}{\centering\small figure pending: \detokenize{#1}}}}}
+\newcommand{\pct}[1]{$\getv{#1}$\,\%}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\OPE}{\textsc{OPE}-means}
+\renewcommand{\bottomfraction}{0.7}\renewcommand{\textfraction}{0.15}
+\newcommand{\figin}[2]{\figwhen{figs/out/#1.pdf}{\includegraphics[width=#2]{figs/out/#1.pdf}}}
+
+\title{\vspace{-0.6cm}\textbf{\OPE: Exhaustive Swap Search with Exact Eclipse Scoring\\Makes Robust $k$-Means Seed-Independent}\\[4pt]
+\large ARIES Series --- Technical Report No.\,2}
+\author{Aryan\\[2pt]\small ARIES: Aryan's Iterative Efficiency Series}
+\date{November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Robust $k$-means asks for $k$ centres that minimise the $k$-means cost after the $z$ farthest points are discarded
+as outliers. OKMeans and OKMeans2 (Jiang \& Zhou, NeurIPS 2026) remove outliers with a $K$-nearest-neighbour score
+and then run $k$-means++ and Lloyd's algorithm; they give a clean constant-factor guarantee and are the strongest
+methods on their benchmark, but their answer is \emph{one local optimum per random seed}. We present \OPE{}, which
+keeps the trimmed objective and replaces ``one draw of $k$-means++'' by a search: from a trimmed $D^2$ start it tries
+\emph{every} single-swap move of two families---a principal-axis split $c_s\pm\sqrt{2/\pi}\,\sigma_1u_1$ paired with a
+deletion, and a delete-and-re-seed---scores all of them \emph{exactly} in one pass with an ``eclipse'' kernel that
+needs only each row's three nearest centres, refines the best, and, when no single move helps, tries two-centre
+L\'evy-flight jumps. Independent starts search independent samples and are compared on all rows, and every Lloyd
+iteration runs through ``tidal locking'', an exact trimmed Lloyd in which rows whose bounds keep them inside a Voronoi
+cell and on one side of the trimming radius do no work. On the authors' own benchmark, run with the authors' own
+code on the same machine (6 datasets plus 4 held-out ones, the paper's 10 seeds), \OPE{} has a lower robust cost than every
+one of their algorithms on \emph{every one} of the \getv{exN} paired runs; even its \emph{worst} seed beats every
+baseline's \emph{best} seed on all 10 datasets. The mean cost reduction against OKMeans is \pct{redShuttleOk}
+(SHUTTLE), \pct{redKddOk} (KDDFULL), \pct{redSkinTenOk} (SKIN-10), and \getv{redHeldMin}--\pct{redHeldMax} on the held-out
+datasets, and \OPE{} is faster than the fastest OKMeans variant on the 5M-row datasets (KDDFULL $\getv{speedKdd}\times$).
+On 120 development runs every run reaches the best solution found, and a search 20$\times$ heavier finds nothing
+better. We report the limits as plainly: on COVTYPE \OPE{} is about $2\times$ slower than OKMeans (FAISS); one SUSY-5
+seed in ten stays $0.095\%$ above the best solution; and outlier F1 equals the baselines' except on SHUTTLE, whose
+labelled ``outliers'' are small classes, not distant points.
+\end{abstract}
+
+\begin{center}
+\figin{teaser}{0.8\linewidth}
+\captionof{figure}{\textbf{No seed lottery.} Each mark is one run of one of the authors' algorithms on one of the paper's 10
+seeds; its position is how much higher its robust cost is than \OPE{}'s on the \emph{same} seed (log scale).
+All \getv{exPos} of \getv{exN} marks are to the right of zero: \OPE{} wins every paired run, by \getv{exMin}\% at
+the least (KDDFULL, where OKMeans sometimes finds the optimum) and by a median of \getv{exMedian}\%.
+TIKMeans runs out of memory on KDDFULL and SUSY. $^\dagger$Held-out datasets, run once, after the method was frozen.}
+\label{fig:teaser}
+\end{center}
+
+% ------------------------------------------------------------------------------------------------
+\section{Introduction}
+
+Clustering with outliers is the version of $k$-means that real data need: a few corrupted, foreign or extreme rows
+can drag a centre far from where any cluster is. The robust $k$-means objective \cite{chawla2013kmeansminus}
+\begin{equation}
+\min_{C\in\R^{k\times d}}\ \min_{O\subset X,\ |O|=z}\ \sum_{x\in X\setminus O}\ \min_{c\in C}\|x-c\|^2
+\label{eq:obj}
+\end{equation}
+discards the $z$ points with the largest distance to their nearest centre. Jiang and Zhou \cite{jiang2026okmeans}
+showed that a very simple recipe is enough for a provable constant-factor approximation: score every point by the
+distance to its $2z$-th nearest neighbour (OKMeans) or by a sum of neighbour distances (OKMeans2), drop the $z$
+highest, and run any $k$-means algorithm on the rest. On their benchmark (SHUTTLE, SKIN, KDDCUP and SUSY with
+injected outliers) the recipe, with $k$-means++ and Lloyd \cite{arthur2007kmeanspp}, beats the earlier robust
+methods (TIKMeans \cite{huang2024fastsampling}, $k$-means-- \cite{chawla2013kmeansminus} and others) in both cost and time.
+
+The guarantee is about the reduction, not about the $k$-means step, and that step is where the cost is lost.
+Lloyd's algorithm only moves each centre to the mean of its cluster, so it cannot repair a \emph{global} mistake of
+the seeding: two centres sharing one cluster while a third covers two (\cref{fig:problem}). Whether a run makes that
+mistake is decided by the random seed. On SHUTTLE the authors' OKMeans ranges from $6.26\times10^4$ to
+$8.24\times10^4$ over their 10 seeds; on KDDFULL from $3.31\times10^7$ to $5.47\times10^7$.
+
+\OPE{} (ARIES \#2; the name is ``outlier-robust PE-means'', after the principal-axis split of ARIES \#1
+\cite{aries1pisces}) attacks exactly that step. Its components and what each one buys:
+
+\begin{itemize}\setlength\itemsep{1pt}
+\item \textbf{Exhaustive single-swap search on a sample} (\cref{sec:search}). Two move families: a \emph{principal-axis
+  split} that places two centres at the Gaussian half-means $c_s\pm\sqrt{2/\pi}\,\sigma_1u_1$ of cluster $s$ while
+  deleting centre $t$, and a \emph{delete-and-re-seed} move. Both are essential, on different data
+  (\cref{sec:ablation}): without splits SUSY reaches its optimum in 10--15\% of runs; without re-seeds SHUTTLE in 0\%.
+\item \textbf{Eclipse scoring} (\cref{prop:eclipse}). A move changes at most two centres, so each row's new distance
+  is the minimum of its nearest \emph{unchanged} centre among its three nearest, and its distance to the new ones:
+  the exact robust cost of all $k(k-1)+3k$ moves in one Numba pass, $3\times$ faster than settling each candidate.
+\item \textbf{L\'evy flight} (\cref{sec:levy}). When no single move helps, jumps that re-place two centres at once
+  (a two-swap neighbourhood \cite{kanungo2004local}), scored by a five-nearest version of the kernel.
+\item \textbf{Independent samples} (\cref{sec:indep}). The rare remaining trap belongs to a \emph{sample}: two starts on
+  the same 500k-row sample fall into it together; two starts on two samples do not.
+\item \textbf{Tidal locking} (\cref{prop:tidal}). An exact trimmed Lloyd in which a row does no work while Hamerly
+  bounds \cite{hamerly2010} keep it in its Voronoi cell \emph{and} on one side of the trimming ``event horizon''
+  $\tau\pm D$: 6--14\% of Lloyd's distance computations, bit-identical results.
+\end{itemize}
+
+\textbf{Protocol.} We ran the authors' own code (commit \texttt{d820666}, a memory-only patch that is bit-identical on
+every run we could check) on our machine with the same 4 threads as \OPE{}, in one session, on the paper's 10 seeds;
+the method was developed only on other seeds (1--20) and frozen before the final runs; four datasets built with the
+paper's recipe (COVTYPE-5/10, DEEP-5/10) were never touched during development. Every number in this report is
+generated from the per-run result files by one script.
+
+\textbf{Results in one line.} \OPE{} wins \getv{compsWon}/\getv{compsTotal} dataset--baseline comparisons on all 10
+seeds each, its worst seed is better than every baseline's best seed on 10/10 datasets, and on 120 development runs it
+reaches the best known solution 120 times.
+
+% ------------------------------------------------------------------------------------------------
+\section{The problem and the baseline}\label{sec:problem}
+
+\begin{figure}[t]
+\centering
+\figin{problem}{0.95\linewidth}
+\caption{\textbf{What Lloyd cannot fix.} Synthetic data: 7 Gaussian clusters and 1\% uniform outliers, $k=7$.
+(a) The worst of \getv{toyN} OKMeans seeds (KNN-radius trimming, $k$-means++, Lloyd, as in the authors' code): two centres
+share the upper-right cluster while one centre sits between two clusters; Lloyd's mean updates cannot move a centre
+across the plane, so this is a fixed point. \getv{toyBad} of the \getv{toyN} seeds end in such a configuration, at
+\getv{toyBadMin}--$\getv{toyBadMax}\times$ the optimal cost; the other 30 are within \getv{toyGoodGap}\% of it.
+(b) \OPE{} (seed 0) puts one centre in every cluster, at the lowest cost of all 41 runs; the $z$ rows it drops (red) are
+the uniform outliers. A split move followed by a deletion is exactly the repair that panel (a) needs.}
+\label{fig:problem}
+\end{figure}
+
+\paragraph{Objective and metric.} Given $X\in\R^{n\times d}$, $k$ and $z$, \eqref{eq:obj} is evaluated exactly as the
+authors' \texttt{cost\_colorless}: float64 squared distance of every row to its nearest centre, the $z$ largest
+dropped, summed over all $n$ rows. We report the best, mean and worst over the 10 seeds, mean wall time, and the
+outlier F1 of the $z$ dropped rows against the injected or labelled outliers.
+
+\paragraph{OKMeans and OKMeans2} \cite{jiang2026okmeans} (left card of \cref{fig:cards}). (1) Draw a uniform coreset
+of $m$ rows ($10$k SHUTTLE, $24$k SKIN, $70$k SUSY and KDDFULL, $20$k otherwise) and scale $z'=zm/n$. (2) Score each
+coreset row by the distance to its $2z'$-th nearest neighbour (OKMeans) or the sum of distances to neighbours
+$z'+1,\dots,2z'$ (OKMeans2), exactly or with FAISS. (3) Drop the $z'$ highest scores. (4) Run $k$-means++ and Lloyd
+($\le100$ iterations) on the rest. (5) Assign all rows and drop the $z$ farthest. The guarantee: under a minimum
+cluster-size assumption, an $\alpha$-approximate $k$-means solution on the filtered data is an $O(\alpha)$ robust
+solution. Step (4) is a single $k$-means++ draw followed by Lloyd, so its $\alpha$ is that of $k$-means++: $O(\log k)$ in
+expectation, with a heavy tail in practice.
+
+\paragraph{The benchmark} (\cref{tab:data}). The paper's six datasets, prepared by their recipe, and four held-out
+ones that we built with the same recipe: COVTYPE (the 10 numeric features of the forest-cover data) and DEEP (the
+first 1M rows of the 96-dimensional DEEP1B descriptors), each z-scored with $1\%$ uniform outliers in $[-\xi,\xi]^d$,
+$\xi\in\{5,10\}$, $k=10$. Our files reproduce the paper's Table 2: TIKMeans on SHUTTLE with the authors' code gives
+best $5.7099\times10^4$ / mean $6.1216\times10^4$ (published $5.710/6.122\times10^4$), and OKMeans on SUSY-10 mean
+$4.8730\times10^7$ (published $4.873\times10^7$).
+
+\begin{table}[t]
+\centering\small
+\caption{Datasets. $^\dagger$Held out: built with the paper's recipe, never used during development.}
+\label{tab:data}
+\begin{tabular}{lrrrrl}
+\toprule
+dataset & $n$ & $d$ & $k$ & $z$ & outliers \\
+\midrule
+SHUTTLE & 43{,}500 & 9 & 10 & 17 & the two smallest classes \\
+SKIN-5 / SKIN-10 & 247{,}507 & 3 & 10 & 2{,}450 & 1\% uniform in $[-5,5]^d$ / $[-10,10]^d$ \\
+KDDFULL & 4{,}898{,}431 & 37 & 3 & 45{,}747 & all but the three largest classes \\
+SUSY-5 / SUSY-10 & 5{,}050{,}000 & 18 & 10 & 50{,}000 & 1\% uniform, $\xi=5$ / $10$ \\
+COVTYPE-5 / -10$^\dagger$ & 586{,}822 & 10 & 10 & 5{,}810 & 1\% uniform, $\xi=5$ / $10$ \\
+DEEP-5 / -10$^\dagger$ & 1{,}010{,}000 & 96 & 10 & 10{,}000 & 1\% uniform, $\xi=5$ / $10$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ------------------------------------------------------------------------------------------------
+\section{\OPE}\label{sec:method}
+
+\begin{figure}[t]
+\centering
+\figin{arch_cards}{\linewidth}
+\caption{\textbf{The two algorithms side by side} (architecture cards; input at the bottom, the repeated block shaded).
+OKMeans makes one draw of $k$-means++ and lets Lloyd settle it. \OPE{} (teal = new) replaces that by a local search
+over all single-swap moves with exact scoring, adds two-centre L\'evy jumps when the search stalls, searches
+independent samples, and finishes every start with an exact accelerated trimmed Lloyd on all rows.}
+\label{fig:cards}
+\end{figure}
+
+\Cref{alg:ope} gives the whole method; \cref{fig:cards} contrasts it with OKMeans, \cref{fig:tensor} draws one search
+round as tensors, and \cref{fig:mech} the three engineering ideas.
+
+\begin{algorithm}[t]
+\caption{\OPE{} v5 (frozen configuration \texttt{OPE\_V5})}\label{alg:ope}
+\begin{algorithmic}[1]
+\Require $X\in\R^{n\times d}$, $k$, $z$, seed
+\State $m\gets\min(n,500{,}000)$;\quad starts $\gets 3$ if $n\le m$ else $2$
+\For{each start}
+  \State $S\gets$ a fresh uniform sample of $m$ rows ($S=X$ if $n\le m$);\quad $z_S\gets\mathrm{round}(zm/n)$
+  \State $C\gets$ trimmed $D^2$ seeding on 50k rows of $S$;\quad $C\gets$ \Call{TidalLloyd}{$S,C,z_S$}
+  \Loop \Comment{single-swap local search}
+    \State on the first 50k rows $S'$ of $S$: principal axes $u_1,\sigma_1$ of every trimmed cluster, 3 nearest centres of every row
+    \State moves $\gets\{$split $s$ into $c_s\pm\sqrt{2/\pi}\sigma_1u_1$, delete $t\}_{s\ne t}\cup\{$delete $t$, re-seed at a trimmed $D^2$ draw$\}_{t,\times3}$
+    \State score every move exactly by the eclipse kernel on $S'$ (\cref{prop:eclipse}); keep the best 10
+    \State 3 trimmed-Lloyd steps on $S'$ for each; refine the best 1 on $S$ with \Call{TidalLloyd}{}
+    \If{it lowers the robust cost of $S$ by $>10^{-6}$ relative} accept it; \textbf{continue} \EndIf
+    \If{fewer than 3 L\'evy flights so far}
+      \State jumps $\gets\{$re-place centres $t_1,t_2$ at two trimmed $D^2$ draws$\}_{t_1<t_2,\times3}$ (own random stream)
+      \State score by the 5-nearest eclipse kernel, same funnel; if one lowers the cost, accept it and \textbf{continue}
+    \EndIf
+    \State \textbf{break}
+  \EndLoop
+  \State $C_{\text{start}}\gets$ \Call{TidalLloyd}{$X,C,z$} \Comment{all rows; stop when $\le10^{-4}$ of rows change}
+\EndFor
+\State \Return the $C_{\text{start}}$ with the lowest robust cost on \emph{all} rows
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Search over every single-swap move}\label{sec:search}
+
+\paragraph{Trimmed $D^2$ seeding.} $k$-means++ draws centres with probability proportional to the squared distance
+to the nearest centre so far; outliers, being far, are favoured. We cap the weights at the $(1-2z/n)$-quantile of the
+current distances, so no outlier can be more likely than a typical far inlier.
+
+\paragraph{Principal-axis split.} For a cluster with mean $c$, top principal axis $u_1$ and standard deviation
+$\sigma_1$ along it, cutting through $c$ perpendicular to $u_1$ and placing a centre at each half's mean removes
+$\tfrac{2}{\pi}N\sigma_1^2$ of distortion if the cluster is Gaussian along $u_1$; the half-means are then
+$c\pm\sqrt{2/\pi}\,\sigma_1u_1$ \cite{aries1pisces}. A split move puts two centres there and deletes another centre $t$
+(the $k(k-1)$ ordered pairs). Exact half-means of the actual cut were tested and are worse after Lloyd
+(\cref{tab:neg}): the symmetric Gaussian placement is a better \emph{starting point} even when its one-shot cost is
+higher.
+
+\paragraph{Delete-and-re-seed.} Delete centre $t$ and place a new centre at a row drawn by the trimmed $D^2$ weights
+(3 draws per centre). This is the move that rescues SHUTTLE, whose clusters are tiny and far apart.
+
+\paragraph{Scoring funnel.} Every move is scored exactly by the eclipse kernel (below); the 10 best are settled by
+3 trimmed-Lloyd steps on the 50k screening rows; the best one is refined on the whole sample and accepted if it lowers
+the sample's robust cost. Moves are only accepted when they improve, so the search ends in a local optimum with respect
+to all single-swap moves, the neighbourhood of Kanungo et al.\ \cite{kanungo2004local} (with a sampled set of
+re-seed positions).
+
+\subsection{Eclipse scoring}\label{sec:eclipse}
+
+\begin{proposition}[eclipse]\label{prop:eclipse}
+Let $C$ be the current centres, $N_3(x)$ the indices of the three nearest centres of row $x$, and a move replace the
+centres with indices $T$, $|T|\le2$, by new centres $C'$. Then the row's distance after the move is
+\[
+d'(x)=\min\Bigl(\min_{j\in N_3(x)\setminus T}\|x-c_j\|^2,\ \min_{c'\in C'}\|x-c'\|^2\Bigr).
+\]
+\end{proposition}
+\begin{proof}
+After the move the centres are $(C\setminus C_T)\cup C'$. The nearest of $C\setminus C_T$ is the nearest centre
+of $x$ whose index is not in $T$. Since $|T|\le2$, at least one of the three nearest is not in $T$, and the first of
+them in order is that centre.
+\end{proof}
+
+The robust cost of the move is the sum of all $d'(x)$ minus the $z$ largest; a partial selection per move makes it
+exact. One parallel Numba pass over the 50k screening rows scores all $k(k-1)+3k=120$ moves of a $k=10$ round in
+about $0.15$\,s, matching brute force to $2\times10^{-16}$. Because the score is exact rather than a surrogate, only 10
+of 120 moves need Lloyd settling; with every move settled the answers are identical and the search $2$--$3\times$
+slower (\cref{tab:neg}). L\'evy jumps change up to two centres (split jumps up to four), so the L\'evy kernel keeps
+the five nearest centres of every row; it is exact to $3\times10^{-16}$.
+
+\begin{figure}[t]
+\centering
+\figin{tensor_flow}{\linewidth}
+\caption{\textbf{One search round as tensors} (PlotNeuralNet styles; sizes schematic, numbers for $k=10$). The sample
+$S$ and its first 50k rows; each row's three nearest centres are computed once; all 120 moves are scored in one eclipse
+pass; the funnel keeps 10, settles them with 3 trimmed-Lloyd steps, refines 1 on $S$ with tidal locking, and accepts it
+if the cost drops (grey loop). A rejected round triggers a L\'evy flight (orange): 135 two-centre jumps through the
+five-nearest kernel and the same funnel.}
+\label{fig:tensor}
+\end{figure}
+
+\subsection{L\'evy flight}\label{sec:levy}
+Foraging animals take many short steps and, when a patch is exhausted, one long flight. When no single move improves,
+\OPE{} tries every pair of centres $(t_1,t_2)$, each re-placed at a trimmed $D^2$ draw (3 draws per pair: 135 jumps
+for $k=10$), through the five-nearest eclipse kernel and the same funnel; a successful jump resumes the single-move
+search, and at most 3 flights are made. Multi-swap neighbourhoods tighten the approximation guarantee of local search
+for $k$-means from $25+\epsilon$ for single swaps to $(3+2/p)^2+\epsilon$ for $p$ simultaneous swaps
+\cite{kanungo2004local}. The jumps use their own random stream, so a run in which no jump succeeds is bit-identical
+to one without flights (the first version shared the stream and lost a SHUTTLE seed that way).
+
+\subsection{Independent samples, compared on all rows}\label{sec:indep}
+The search runs on a 500k-row uniform sample; on SUSY that is 10\% of the data. On development seed 16 of SUSY-5 the
+search stopped $0.1\%$ above the best solution, and the trap was not noise: on that seed's own sample the optimum is
+$0.098\%$ cheaper than the trap, and matching the two solutions' centres shows one centre 2.1 typical spacings away
+from where it belongs. Settling candidates longer before ranking them (15 instead of 3 Lloyd steps) fixes seeds 16 and
+18 but loses seed 17, at $+10$--$35\%$ time; a second start on the \emph{same} sample falls into the same trap. A
+second start on its \emph{own} sample does not. \OPE{} therefore runs two starts on two independent samples when
+$n>500$k (three on the whole data otherwise, where resampling would only shuffle rows) and keeps the start with the
+lower robust cost on \emph{all} rows: competing optima differ by about $0.07\%$, the noise of a 500k-sample cost.
+
+\subsection{Tidal locking: exact trimmed Lloyd at a fraction of the work}\label{sec:tidal}
+
+\begin{figure}[t]
+\centering
+\figin{mechanism}{\linewidth}
+\caption{\textbf{The three engineering ideas.} (a) Eclipse scoring (\cref{prop:eclipse}). (b) Tidal locking
+(\cref{prop:tidal}): only rows near the trimming horizon or a Voronoi boundary are recomputed. (c) Why independent
+samples remove the last trap (schematic; the evidence is in \cref{sec:indep,sec:journey}).}
+\label{fig:mech}
+\end{figure}
+
+Trimmed Lloyd needs every row's exact distance to its centre, to find the $(n-z)$-th smallest, $\tau$. Hamerly's
+algorithm \cite{hamerly2010} keeps an upper bound $u(x)$ on the distance to the assigned centre and a lower bound
+$\ell(x)$ on the distance to the second nearest, and skips rows with $u(x)<\ell(x)$. Trimming adds a second boundary.
+
+\begin{proposition}[tidal locking]\label{prop:tidal}
+Let $D$ be the largest distance any centre moved in the last update, and $\tau_{\text{old}}$ the previous trimming
+radius. If $u(x)<\ell(x)$ and $u(x)<\tau_{\text{old}}-D$, row $x$ keeps its centre and is surely kept; if
+$u(x)<\ell(x)$ and $\ell_{\text{own}}(x)>\tau_{\text{old}}+D$ ($\ell_{\text{own}}$ a lower bound on its own distance),
+it keeps its centre and is surely trimmed.
+\end{proposition}
+\begin{proof}[Sketch]
+Every row's distance to its centre changes by at most $D$ (triangle inequality), so the $(n-z)$-th smallest distance
+moves by at most $D$: $|\tau_{\text{new}}-\tau_{\text{old}}|\le D$. A row whose distance stays below
+$\tau_{\text{old}}-D\le\tau_{\text{new}}$ is kept; one whose distance stays above $\tau_{\text{old}}+D$ is trimmed.
+\end{proof}
+
+Locked rows cost a few comparisons. The rest get exact distances, and the cluster sums are updated incrementally for
+the rows whose centre or kept status changed (with a full resynchronisation every 25 iterations against floating-point
+drift). From the same start the result is bit-identical to Hamerly trimmed Lloyd run to its fixed point; it does
+13.5\% (SKIN-10) and 6.4\% (SUSY-10) of plain Lloyd's distance computations, about $2\times$ faster per iteration than
+Hamerly. \OPE{} stops a Lloyd run when at most $10^{-4}$ of the rows change centre or status, which is 13--21\% faster
+than v2's relative-cost stop on the 5M-row datasets at the same answers.
+
+\paragraph{Cost.} A round costs one 3-NN pass and one eclipse pass on 50k rows ($O(50\text{k}\cdot(kd+k^2))$), 10 short
+Lloyd runs on 50k rows and one on the sample; searches accept 0--5 moves per start (\cref{fig:traj}). The full-data stage is
+1--2 tidal Lloyd runs. Memory is $O(nd)$; nothing quadratic in $n$ is ever built (the authors' plain OKMeans builds a
+$70\text{k}\times70\text{k}$ KNN matrix, and TIKMeans runs out of 15\,GB on the 5M-row datasets).
+
+% ------------------------------------------------------------------------------------------------
+\section{Experimental protocol}\label{sec:protocol}
+
+\textbf{Hardware.} One machine, 4 CPU cores, 15\,GB RAM; every method gets 4 threads (the authors' driver: 1 worker
+$\times$ 4 threads). All baselines and \OPE{} v3 ran in one session; v4 and v5 ran later on the same machine (times of
+v5 and of the baselines are therefore from different sessions of the same machine).
+
+\textbf{Baselines.} The authors' code, commit \texttt{d820666}: OKMeans, OKMeans2, their FAISS variants, TIKMeans
+\cite{huang2024fastsampling} and $k$-means++. Two changes, neither touching an algorithm: row-chunked wrappers for two
+functions that broadcast an $n\times k\times d$ float64 array (4.3\,GB on KDDFULL); rows are independent, so the
+results are bit-identical (all 60 runs on SHUTTLE and SKIN-5 compared), and registering the four held-out datasets in
+their configuration file. Their $k$-means-- hits its own 300\,s timeout on SUSY and is omitted.
+
+\textbf{Seeds and data discipline.} Development used seeds 1--20 on the six paper datasets only. Each version was
+frozen (\texttt{OPE\_V3}, \texttt{OPE\_V4}, \texttt{OPE\_V5}) before it was run on the paper's seeds 42, 123, 456, 789,
+1024, 1337, 2048, 3141, 4200, 5318; the held-out datasets were first run with v3, after it was frozen. Nothing was
+tuned on the paper seeds or the held-out data.
+
+\textbf{Reproducibility.} \texttt{benchmarks/run\_final\_ope.sh} runs everything; \texttt{paper/make\_data.py}
+turns the per-run JSON files into every number, table and plotted point of this report.
+
+% ------------------------------------------------------------------------------------------------
+\section{Results}\label{sec:results}
+
+\begin{table}[t]
+\centering\scriptsize
+\setlength\tabcolsep{3.2pt}
+\caption{\textbf{Mean robust cost over the paper's 10 seeds} (lower is better; authors' code, same machine). Last
+column: \OPE{}'s \emph{worst} seed relative to the \emph{best} single run of any baseline (60 runs per dataset); negative
+everywhere. OOM: out of memory in 15\,GB. $^\dagger$Held out.}
+\label{tab:main}
+\resizebox{\linewidth}{!}{\begin{tabular}{l*{7}{c}r}
+\toprule
+dataset & $k$-means++ & OKMeans & OKMeans2 & OKM (FAISS) & OKM2 (FAISS) & TIKMeans & \textbf{\OPE{} v5} & worst vs.\ best \\
+\midrule
+\tabin{data/main_table.tex}
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\paragraph{Cost} (\cref{tab:main}, \cref{fig:teaser,fig:barstime}a). \OPE{} has the lowest mean cost on every dataset.
+Paired by seed it is better than every baseline on every seed: \getv{compsWon} of \getv{compsTotal} dataset--baseline
+comparisons are won 10/10 (TIKMeans does not run on 3 datasets), \getv{exPos} of \getv{exN} paired runs. The gain
+is largest where the baselines' seed lottery is worst: SHUTTLE \pct{redShuttleOk}, KDDFULL \pct{redKddOk},
+SKIN-5/10 \pct{redSkinFiveOk}/\pct{redSkinTenOk} against OKMeans, and \pct{redShuttleBest}, \pct{redKddBest},
+\pct{redSkinFiveBest}/\pct{redSkinTenBest} against the best baseline on each dataset. On SUSY and the held-out
+datasets, where OKMeans' runs are closer together, the reductions are smaller (\getv{redHeldMin}--\pct{redHeldMax} on
+the held-out ones) but just as consistent. The strongest statement is the last column of \cref{tab:main}: \OPE{}'s
+\emph{worst} seed is better than the \emph{best} of the 60 baseline runs on all 10 datasets (by $0.008\%$ on KDDFULL,
+where OKMeans' best seeds find almost the same solution, and by $5.9\%$ on SHUTTLE).
+
+\begin{figure}[t]
+\centering
+\figin{bars_time}{0.97\linewidth}
+\caption{\textbf{(a) How much better}: mean paired cost reduction of \OPE{} v5 against OKMeans and against the best
+baseline on each dataset (labels: vs OKMeans). \textbf{(b) How fast}: mean wall time per run, 4 threads, log scale.
+\OPE{} is faster than every OKMeans variant on the large datasets (KDDFULL, SUSY, DEEP) and slower on the small ones
+and on COVTYPE, where its search on 500k rows plus two starts dominates.}
+\label{fig:barstime}
+\end{figure}
+
+\paragraph{Time} (\cref{fig:barstime}b, \cref{tab:f1}). On the 5M-row datasets the search costs a few seconds on a
+sample while OKMeans pays for KNN on its coreset and for assigning all rows: KDDFULL $\getv{opeKddTime}$\,s against
+$\getv{okfKddTime}$\,s for OKMeans (FAISS) and $\getv{okKddTime}$\,s for OKMeans; SUSY-10 $\getv{opeSusyTenTime}$ vs
+$\getv{okfSusyTenTime}$\,s; DEEP-10 $\getv{opeDeepTenTime}$ vs $\getv{okfDeepTenTime}$\,s. On the small datasets the
+search dominates: SHUTTLE $\getv{opeShuttleTime}$\,s against $\getv{okfShuttleTime}$\,s, SKIN 2--3\,s against
+1.7--2.2\,s. \textbf{COVTYPE is the clearest loss}: $\getv{opeCovTenTime}$\,s against $\getv{okfCovTenTime}$\,s; its
+587k rows are just above the 500k sample, so it gets two starts and the full search twice (v3, with one start, took
+2.3\,s and missed more often). Plain $k$-means++ is the fastest method everywhere on small data and far worse in cost.
+
+\begin{table}[t]
+\centering\small
+\caption{\textbf{Outlier F1 and time.} F1 of the $z$ dropped rows against the true outliers (mean of 10 seeds), with the
+best baseline's; time of \OPE{} and of the fastest robust baseline; $k$-means++ time for scale. $^\dagger$Held out.}
+\label{tab:f1}
+\resizebox{\linewidth}{!}{\begin{tabular}{lcccc c}
+\toprule
+dataset & F1 \OPE{} & F1 best baseline & time \OPE{} (s) & fastest robust baseline (s) & $k$-means++ (s) \\
+\midrule
+\tabin{data/f1_time_table.tex}
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\paragraph{Outlier F1} (\cref{tab:f1}). Equal to the best baseline within $0.012$ on 8 datasets, $0.018$ lower on SUSY-5
+(where plain $k$-means++ has the highest F1 despite a $2.9\%$ higher mean cost), and $0.000$ against $0.171$ on SHUTTLE.
+SHUTTLE's 17 ``outliers'' are the two smallest classes of the original data, not distant points: a lower robust cost
+there means \emph{better} clusters of the remaining rows and says nothing about those 17 rows. The objective is cost;
+F1 is reported because the authors report it.
+
+\begin{figure}[t]
+\centering
+\figin{trajectory}{\linewidth}
+\caption{\textbf{What the search does} (paper seed 42; these traced runs reproduce the benchmark runs bit for bit).
+Full-data robust cost of the centres after each accepted move, relative to the run's final cost (log; values below
+$10^{-3}\%$ drawn at the floor). One line per start. SHUTTLE: starts begin 42\% above the optimum and the re-seed moves
+(squares) carry them there in 2--5 moves. SKIN-10 and KDDFULL: one split move. SUSY-10: splits and two L\'evy
+flights (diamonds) bring the first start to $0.005\%$; the second start on its own sample ends at $0.003\%$ and is kept.}
+\label{fig:traj}
+\end{figure}
+
+\paragraph{What the search does} (\cref{fig:traj}). On SHUTTLE the trimmed $D^2$ start is 42\% above the optimum and
+\getv{trReseedShuttle} re-seed moves and \getv{trSplitShuttle} split carry the three starts there. On SKIN-10 one start is
+already optimal after seeding and Lloyd, the others need one split; on KDDFULL one split. On SUSY-10 the first start
+needs four splits and two L\'evy flights; one flight is accepted because it lowers the \emph{sample} cost while
+raising the full-data cost by $0.003\%$---sample noise, which is why starts are compared on all rows. Searches are
+short (0--5 accepted moves per start): the work is in proving that no move helps, which is what eclipse scoring makes cheap.
+
+% ------------------------------------------------------------------------------------------------
+\section{Analysis}\label{sec:analysis}
+
+\subsection{From v3 to v5: removing the last misses}\label{sec:journey}
+
+\begin{figure}[t]
+\centering
+\figin{heat}{0.92\linewidth}
+\caption{\textbf{Hit rate by version}: share of runs within $10^{-5}$ (a) or $10^{-4}$ (b) of the best solution any
+version found on that dataset. (a) Development seeds 1--20, where v4 and v5 were designed. (b) The paper's seeds, run
+once per version after it was frozen: \getv{paperHitsThree}, \getv{paperHitsFour} and \getv{paperHitsFive} of 100
+runs. On COVTYPE-10 all runs of all versions lie within $0.03\%$ of each other; the hits there move with Lloyd's
+stopping precision, not between basins.}
+\label{fig:heat}
+\end{figure}
+
+\Cref{fig:heat} shows the effect of the last two components. v3 (exhaustive search, eclipse scoring, tidal locking)
+already wins every paired comparison but misses the best solution on some seeds: 1/20 SKIN-5 and 2/20 SUSY-5
+development runs, and on the paper's seeds 2 SKIN-5, 4 SUSY-5 and 2 SUSY-10 runs (worst $+0.415\%$ on SUSY-10). L\'evy
+flight (v4) fixes SKIN-5 and cuts the worst SUSY-10 run to $+0.116\%$; independent samples (v5) fix SUSY-10 and all but
+one SUSY-5 paper seed ($+0.095\%$). On development seeds v5 reaches the best solution in 120/120 runs; on the paper's
+seeds the worst gap of any v5 run is $0.095\%$ (SUSY-5), then $0.016\%$ (COVTYPE-10), and $\le0.002\%$ elsewhere. The
+price is time on the large datasets: two full searches instead of one, SUSY 5\,s $\to$ 10--12\,s.
+
+\subsection{Ablations}\label{sec:ablation}
+
+\begin{figure}[t]
+\centering
+\figin{ablation}{0.85\linewidth}
+\caption{\textbf{Both move families are needed, on different data} (v3, development seeds 1--20). Without re-seed
+moves no SHUTTLE run reaches the optimum (worst $+39\%$); without split moves SUSY reaches it in 10--15\% of runs.
+Adding an ant colony (centres of 5 quick searches on 50k-row subsamples, offered as extra moves) is worse: its
+moves look good before settling and crowd the split moves out of the funnel.}
+\label{fig:ablation}
+\end{figure}
+
+\paragraph{The search is the gain.} Removing the local search (seeding and converging trimmed Lloyd only) raises the
+mean cost by \pct{noLsShuttle} on SHUTTLE, \pct{noLsKdd} on KDDFULL, \pct{noLsSkinTen} on SKIN-10 and
+\pct{noLsSusyTen} on SUSY-10 (v1, development seeds), with a large spread: trimmed $D^2$ seeding with a correct Lloyd
+is a better $k$-means++, but it still plays the lottery.
+
+\paragraph{Move families} (\cref{fig:ablation}). Splits are what reach the optimum on SUSY; re-seeds are what reach it
+on SHUTTLE; SKIN and KDDFULL are reached by either. This replaces an earlier conclusion of our log (``either family
+suffices'') that was produced by a bug (\cref{sec:bugs}).
+
+\paragraph{Eclipse scoring} is a pure speed-up: Lloyd-settling all 120 moves gives the same answers on every
+development run in $2$--$3\times$ the time. \textbf{Tidal locking} is exact and saves 13--21\% end to end on the
+5M-row datasets. \textbf{Starts} matter only on SHUTTLE among the small datasets (1 start: mean $+1.4\%$) and, as
+independent samples, on SUSY.
+
+\subsection{Is it the optimum?}\label{sec:heavy}
+
+\begin{table}[t]
+\centering\small
+\caption{\textbf{A 20$\times$ heavier search finds nothing better} (development seed 1). Heavy: 10 starts, 2M-row
+sample, 10 re-seed draws per centre, 30 candidates settled and 3 refined per round, starts compared on all rows.
+Relative difference heavy $-$ v2 (the v3--v5 search is v2's plus L\'evy flights and independent samples).}
+\label{tab:heavy}
+\begin{tabular}{lrrrr}
+\toprule
+dataset & heavy search & \OPE{} v2 & relative difference & heavy time (s) \\
+\midrule
+SHUTTLE & 53{,}736.406403 & 53{,}736.406322 & $+1.5\times10^{-9}$ & \getv{heavyTimeShuttle} \\
+SKIN-5 & 57{,}640.853829 & 57{,}640.892382 & $-6.7\times10^{-7}$ & \getv{heavyTimeSkinFive} \\
+SKIN-10 & 60{,}774.344933 & 60{,}774.568484 & $-3.7\times10^{-6}$ & \getv{heavyTimeSkinTen} \\
+KDDFULL & 33{,}077{,}792.635 & 33{,}077{,}792.636 & $-3.1\times10^{-11}$ & \getv{heavyTimeKdd} \\
+SUSY-5 & 47{,}474{,}707.906 & 47{,}474{,}707.893 & $+2.6\times10^{-10}$ & \getv{heavyTimeSusyFive} \\
+SUSY-10 & 48{,}214{,}623.892 & 48{,}214{,}624.339 & $-9.3\times10^{-9}$ & \getv{heavyTimeSusyTen} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\Cref{tab:heavy}: a search up to $20\times$ more expensive lands on the same solution on every dataset, to within
+Lloyd's convergence tolerance (at most $4\times10^{-6}$ relative). This is evidence, not proof, that the
+solutions \OPE{} reaches are the best that single- and double-swap local search can find on these datasets; robust
+$k$-means is NP-hard and we make no global-optimality claim.
+
+\subsection{What did not work}\label{sec:neg}
+
+\begin{table}[t]
+\centering\small
+\caption{\textbf{Negative results} (development seeds; full numbers in \texttt{docs/EXPERIMENT\_LOG.md}).}
+\label{tab:neg}
+\begin{tabular}{p{3.6cm}p{6.4cm}p{5.2cm}}
+\toprule
+idea & what it does & outcome \\
+\midrule
+Exact half-means children & split children at the means of the actual cut instead of $c\pm\sqrt{2/\pi}\sigma_1u_1$ & worse on SKIN after Lloyd (SKIN-10 mean $6.0885$ vs $6.079\times10^4$) \\
+Full-data split--merge polish & after the sample search, try moves on all rows & never accepts a move; dropped \\
+Constellations & search on 50k sensitivity-weighted ``stars'' instead of a uniform 500k sample & worse on SKIN-10, SUSY-5/10 (e.g.\ SUSY-10 $4.836$ vs $4.8215\times10^7$), not faster \\
+Murmuration seeding & density peaks ($\rho\cdot\delta$, \cite{rodriguez2014density}) + flock cohesion & dense-core starts; hit rate down on 4/6 datasets, up to $2\times$ slower \\
+Compass seeding & split rows by sign along top axes from the global median & SKIN-10 hit rate 100\% $\to$ 45\% \\
+Ant colony & centres of 5 quick searches pooled as extra moves & SUSY-5 hit rate 90\% $\to$ 0\%, $3\times$ slower \\
+Per-family funnel quota & 5 funnel slots per move family & SUSY-5 90\% $\to$ 50\% (starves splits) \\
+Wider funnel (15, 20) & settle more candidates & within noise, $+5$--$50\%$ time \\
+Longer settling (8, 15 steps) & more Lloyd steps before ranking & moves the SUSY-5 miss instead of removing it, $+10$--$35\%$ time \\
+L\'evy split jumps & split+re-place and double-split jumps & no extra hits, $+20$--$55\%$ time over v4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Several nature- and geometry-inspired ideas were tested on the development seeds and rejected (\cref{tab:neg}). The
+common lesson: anything that makes candidates look good \emph{before} Lloyd settles them (half-means children,
+pooled centres, density-peak starts) tends to crowd out moves that are better \emph{after} settling.
+
+\subsection{Bugs found during development, and corrections}\label{sec:bugs}
+\begin{itemize}\setlength\itemsep{1pt}
+\item \textbf{Trimmed Lloyd stopped after one update.} The convergence test \texttt{prev - cost <= tol*prev} with
+\texttt{prev = inf} is true on the first iteration. Every run before iteration 9 of our log used one-update Lloyd;
+fixing it is what made every development seed reach the same solution on the small datasets. The original function
+is kept behind a flag so that earlier logged results stay reproducible.
+\item \textbf{The move-family setting was shadowed} by the accepted-move counter, so every run used both families. The
+``either family suffices'' conclusion was withdrawn and re-run correctly (\cref{fig:ablation}); the final v3 results
+were unaffected and reproduce bit for bit after the fix.
+\item \textbf{L\'evy flights shared the search's random stream} and lost a SHUTTLE seed; \textbf{resampling on small
+data} shifted the stream and lost a SKIN-5 seed. Both fixed before v4 and v5 were frozen.
+\end{itemize}
+
+% ------------------------------------------------------------------------------------------------
+\section{Limitations}\label{sec:limits}
+\begin{itemize}\setlength\itemsep{1pt}
+\item \textbf{Time on mid-sized and small data.} On COVTYPE \OPE{} takes $\sim2\times$ the time of OKMeans (FAISS); on
+SHUTTLE and SKIN it is 1.4--4.5$\times$ slower than the FAISS variants (all under 4\,s).
+\item \textbf{Small $k$.} The search tries all $O(k^2)$ moves per round and all $O(k^2)$ pairs per flight. The benchmark has
+$k\le10$; for $k$ in the hundreds the move set would have to be sampled or ranked by a surrogate first. We have not
+tested that regime.
+\item \textbf{Not every paper seed reaches the best solution}: SUSY-5 one seed at $+0.095\%$, COVTYPE-10 four seeds
+within $0.016\%$. Each still beats every baseline on its seed.
+\item \textbf{No new approximation guarantee.} OKMeans' reduction guarantee applies to the filtered data; \OPE{}'s
+search is a heuristic on the trimmed objective. Single-swap local search has a constant-factor guarantee for
+$k$-means \cite{kanungo2004local}, but we search a sample with sampled re-seed positions, so we do not claim it.
+\item \textbf{Timing sessions.} v5 and the baselines ran in different sessions on the same machine, so their times are
+not from one session; the cost comparison does not depend on this.
+\item \textbf{Outlier F1} is not improved; on SHUTTLE it is 0, for the reason given in \cref{sec:results}.
+\end{itemize}
+
+\section{Related work}
+Robust $k$-means: $k$-means-- \cite{chawla2013kmeansminus} alternates Lloyd with trimming; sampling-based methods
+(TIKMeans, IKMeans \cite{huang2024fastsampling}) and KNN-based filters (OKMeans, OKMeans2 \cite{jiang2026okmeans}) give
+guarantees at scale. Local search for $k$-means and $k$-median \cite{kanungo2004local} gives constant-factor
+approximations with single and multi-swap moves; our search uses that neighbourhood with exact sampled scoring and the
+principal-axis split of ARIES \#1 \cite{aries1pisces}. Bound-based acceleration of Lloyd goes back to Elkan
+\cite{elkan2003} and Hamerly \cite{hamerly2010}; tidal locking extends Hamerly's bounds to the trimming radius.
+
+\section{Conclusion}
+The strongest robust $k$-means methods of 2026 filter outliers well and then leave the clustering to one draw of
+$k$-means++. Replacing that draw by an exhaustive, exactly scored swap search turns the seed lottery into a
+near-deterministic outcome: on the authors' own benchmark and code, \OPE{} wins every one of \getv{exN} paired runs,
+its worst seed beats every baseline's best on all 10 datasets including 4 held-out ones, and it is faster on the
+largest datasets. The search is affordable because of exact eclipse scoring and tidal locking; it is reliable because
+of two move families, L\'evy flights and independent samples. Code, per-run results, the patch for the authors' code and
+this report's generator are released with it.
+
+{\small
+\begin{thebibliography}{10}
+\bibitem{jiang2026okmeans} Jiang and Zhou. Simple KNN-based outlier detection achieves robust clustering. \emph{NeurIPS}, 2026. arXiv:2605.07130. Code: \url{https://github.com/MasterZhou1/Robust-Clustering}.
+\bibitem{chawla2013kmeansminus} Chawla, S. and Gionis, A. $k$-means--: a unified approach to clustering and outlier detection. \emph{SDM}, 2013.
+\bibitem{huang2024fastsampling} Huang et al. Fast-sampling algorithms for $k$-means with outliers (IKMeans, TIKMeans). \emph{ICML}, 2024; as implemented in the code of \cite{jiang2026okmeans}.
+\bibitem{arthur2007kmeanspp} Arthur, D. and Vassilvitskii, S. $k$-means++: the advantages of careful seeding. \emph{SODA}, 2007.
+\bibitem{kanungo2004local} Kanungo, T., Mount, D.\,M., Netanyahu, N.\,S., Piatko, C.\,D., Silverman, R. and Wu, A.\,Y. A local search approximation algorithm for $k$-means clustering. \emph{Computational Geometry}, 28(2--3):89--112, 2004.
+\bibitem{hamerly2010} Hamerly, G. Making $k$-means even faster. \emph{SDM}, 2010.
+\bibitem{elkan2003} Elkan, C. Using the triangle inequality to accelerate $k$-means. \emph{ICML}, 2003.
+\bibitem{rodriguez2014density} Rodriguez, A. and Laio, A. Clustering by fast search and find of density peaks. \emph{Science}, 344(6191):1492--1496, 2014.
+\bibitem{aries1pisces} Aryan. \textsc{Pisces}: principal-axis splitting makes mini-batch $k$-means faster and better than e-means. ARIES Technical Report No.\,1, 2026.
+\end{thebibliography}}
+
+\end{document}

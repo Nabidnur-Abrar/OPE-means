@@ -1,0 +1,23 @@
+% (a) mean paired cost reduction of OPE-means v5 against OKMeans and against the best baseline on each dataset;
+% (b) mean wall time per run, 4 threads, log scale.
+\begin{tikzpicture}
+\begin{groupplot}[group style={group size=2 by 1, horizontal sep=0.45cm, y descriptions at=edge left},
+  width=7.6cm, height=8.0cm, ymin=-0.6, ymax=9.6, y dir=reverse, ytick={0,...,9},
+  yticklabels={SHUTTLE,SKIN-5,SKIN-10,KDDFULL,SUSY-5,SUSY-10,COVTYPE-5$^\dagger$,COVTYPE-10$^\dagger$,DEEP-5$^\dagger$,DEEP-10$^\dagger$},
+  tick label style={font=\sffamily\footnotesize}, label style={font=\sffamily\small}, title style={font=\sffamily\small\bfseries},
+  grid=major, grid style={gray!18}, axis line style={gray!60}, tick style={gray!60}]
+\nextgroupplot[title={(a) cost reduction, paired by seed}, xlabel={\% lower robust cost (mean of 10 seeds)}, xmin=0, xmax=23,
+  xbar, bar width=4.2pt, legend style={font=\sffamily\scriptsize, at={(0.98,0.02)}, anchor=south east, draw=gray!40}]
+\addplot[fill=pteal, draw=pteal!70!black, bar shift=-2.3pt] table[x=ok, y=i] {data/bars.dat};
+\addplot[fill=plight, draw=pteal!70!black, bar shift=2.3pt] table[x=best, y=i] {data/bars.dat};
+\addplot[only marks, mark=none, nodes near coords, nodes near coords style={font=\sffamily\scriptsize, anchor=west, text=pnavy},
+  point meta=explicit] table[x=ok, y expr=\thisrow{i}+0.1, meta=ok] {data/bars.dat};
+\legend{vs OKMeans, vs best baseline}
+\nextgroupplot[title={(b) time per run (4 threads)}, xlabel={seconds (log scale)}, xmode=log, xmin=0.5, xmax=100, xtick={1,10,100}, xticklabels={1,10,100},
+  legend style={font=\sffamily\scriptsize, at={(0.98,0.98)}, anchor=north east, draw=gray!40}]
+\addplot[only marks, mark=*, mark size=2.4pt, pteal] table[x=ope, y=i] {data/times.dat};
+\addplot[only marks, mark=triangle*, mark size=2.6pt, pblue] table[x=okf, y=i] {data/times.dat};
+\addplot[only marks, mark=o, mark size=2.4pt, porange, thick] table[x=ok, y=i] {data/times.dat};
+\legend{OPE-means v5, OKMeans (FAISS), OKMeans}
+\end{groupplot}
+\end{tikzpicture}

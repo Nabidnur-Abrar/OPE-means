@@ -1,0 +1,59 @@
+% One OPE-means search round as tensors, drawn with the PlotNeuralNet layer styles (Box, Ball; MIT licence,
+% H. Iqbal). Sizes are schematic but ordered; numbers are those of a k = 10 dataset (SUSY-10: d = 18).
+\providecommand{\midarrow}{\tikz \draw[-Stealth,line width=0.8mm,draw=pnavy!70] (-0.3,0) -- ++(0.3,0);}
+\begin{tikzpicture}[font=\sffamily]
+\tikzstyle{connection}=[ultra thick, every node/.style={sloped, allow upside down}, draw=pnavy!65, opacity=0.8]
+\tikzstyle{tcap}=[font=\sffamily\footnotesize, align=center, text width=2.7cm, anchor=north, text=pnavy]
+\tikzstyle{tcapb}=[tcap, font=\sffamily\footnotesize\bfseries]
+\def\Xc{rgb:blue,1;white,7}\def\Sc{rgb:blue,2;black,1;white,4}\def\Tc{rgb:green,3;blue,4;white,4}
+\def\Gc{rgb:black,1;white,9}\def\Cc{rgb:blue,1;green,1;white,6}\def\Oc{rgb:red,4;yellow,3;white,4}
+\def\Lc{rgb:red,5;yellow,2;white,5}
+% sample and screening subsample
+\pic[shift={(0,0,0)}] at (0,0,0) {Box={name=S, xlabel={{"",}}, ylabel={$500$k}, zlabel={$d$}, fill=\Xc, height=36, width=1.8, depth=10}};
+\pic[shift={(2.2,0,0)}] at (S-east) {Box={name=Ss, xlabel={{"",}}, ylabel={$50$k}, zlabel={$d$}, fill=\Sc, height=18, width=1.8, depth=10}};
+\pic[shift={(1.7,0,0)}] at (Ss-east) {Ball={name=nn, fill=\Cc, opacity=0.6, radius=2.3, logo={\scalebox{0.5}{3NN}}}};
+\pic[shift={(1.7,0,0)}] at (nn-east) {Box={name=I3, xlabel={{"",}}, ylabel={}, zlabel={$3$}, fill=\Cc, height=18, width=1.0, depth=3}};
+% candidate stack: every move as a full centre set (only changed centres matter)
+\pic[shift={(2.4,0,0)}] at (I3-east) {Box={name=K, xlabel={{"",}}, ylabel={$k$}, zlabel={$120$ moves}, fill=\Tc, opacity=0.55, height=8, width=1.0, depth=30}};
+\pic[shift={(2.6,0,0)}] at (K-east) {Ball={name=ecl, fill=\Tc, opacity=0.7, radius=2.8, logo={\scalebox{0.5}{$\min$}}}};
+\pic[shift={(1.7,0,0)}] at (ecl-east) {Box={name=one, xlabel={{"",}}, ylabel={}, zlabel={$120$ costs}, fill=\Oc, height=2, width=1.0, depth=30}};
+% funnel
+\pic[shift={(2.0,0,0)}] at (one-east) {Box={name=T10, xlabel={{"",}}, ylabel={$k$}, zlabel={$10$}, fill=\Tc, height=8, width=1.0, depth=10}};
+\pic[shift={(1.7,0,0)}] at (T10-east) {Ball={name=ll, fill=\Cc, opacity=0.6, radius=2.3, logo={\scalebox{0.5}{$\times3$}}}};
+\pic[shift={(1.7,0,0)}] at (ll-east) {Box={name=T1, xlabel={{"",}}, ylabel={$k$}, zlabel={$d$}, fill=\Tc, height=8, width=1.0, depth=10}};
+\pic[shift={(1.8,0,0)}] at (T1-east) {Ball={name=tid, fill=\Cc, opacity=0.6, radius=2.6, logo={\scalebox{0.5}{$\tau{\pm}D$}}}};
+\pic[shift={(1.8,0,0)}] at (tid-east) {Ball={name=acc, fill=\Oc, opacity=0.65, radius=2.3, logo={\scalebox{0.5}{$<$?}}}};
+\pic[shift={(1.8,0,0)}] at (acc-east) {Box={name=C, xlabel={{"",}}, ylabel={$k$}, zlabel={$d$}, fill=\Xc, height=8, width=1.4, depth=10}};
+% connections
+\draw[connection] (S-east) -- node{\midarrow} (Ss-west);
+\draw[connection] (Ss-east) -- node{\midarrow} (nn-west);
+\draw[connection] (nn-east) -- node{\midarrow} (I3-west);
+\draw[connection] (I3-east) -- node{\midarrow} (K-west);
+\draw[connection] (K-east) -- node{\midarrow} (ecl-west);
+\draw[connection] (ecl-east) -- node{\midarrow} (one-west);
+\draw[connection] (one-east) -- node{\midarrow} (T10-west);
+\draw[connection] (T10-east) -- node{\midarrow} (ll-west);
+\draw[connection] (ll-east) -- node{\midarrow} (T1-west);
+\draw[connection] (T1-east) -- node{\midarrow} (tid-west);
+\draw[connection] (tid-east) -- node{\midarrow} (acc-west);
+\draw[connection] (acc-east) -- node{\midarrow} (C-west);
+% loop: accepted -> next round; rejected -> Levy flight
+\draw[connection, -{Stealth[length=4mm]}, rounded corners=8pt] (C-north) -- ++(0,4.6) -| ([xshift=-6pt]K-north);
+\node[font=\sffamily\footnotesize, text=pnavy, fill=white, inner sep=2pt] at ($(C-north)!0.5!(K-north)+(0,4.6)$)
+  {accepted: the new centres start the next round (3-NN, axes $u_1$, $\sigma_1$ and the trimming radius recomputed)};
+\draw[connection, draw=porange, -{Stealth[length=4mm]}, rounded corners=8pt] (acc-south) -- ++(0,-4.2) -| (ecl-south);
+\node[font=\sffamily\footnotesize, text=porange!85!black, fill=white, inner sep=2pt, align=center] at ($(acc-south)!0.5!(K-south)+(0,-4.2)$)
+  {rejected: \textbf{L\'evy flight}: $\binom{k}{2}\times3=135$ two-centre jumps, scored by the 5-NN eclipse kernel, same funnel ($\le3$ flights)};
+% captions
+\node[tcapb] at ($(S-south)+(0.2,-0.6)$) {sample $S$\\[-1pt]\mdseries uniform, own per start};
+\node[tcapb] at ($(Ss-south)+(0,-0.6)$) {screening rows\\[-1pt]\mdseries first 50k of $S$};
+\node[tcapb] at ($(nn-south)+(0,-0.6)$) {3 nearest\\[-1pt]\mdseries centres, once};
+\node[tcapb, text width=3.2cm] at ($(K-south)+(-0.3,-1.7)$) {every move\\[-1pt]\mdseries $k(k{-}1)=90$ splits\\$+\,3k=30$ re-seeds};
+\node[tcapb, text width=3.2cm, anchor=south] at ($(ecl-north)+(0.5,0.5)$) {eclipse kernel\\[-1pt]\mdseries exact one-shot robust cost, one Numba pass};
+\node[tcapb] at ($(T10-south)+(0,-0.6)$) {funnel\\[-1pt]\mdseries best 10};
+\node[tcapb] at ($(ll-south)+(0,-0.6)$) {settle\\[-1pt]\mdseries 3 trimmed-Lloyd steps on 50k};
+\node[tcapb] at ($(T1-south)+(0,-0.6)$) {best 1};
+\node[tcapb, text width=2.9cm] at ($(tid-south)+(0,-0.6)$) {refine on $S$\\[-1pt]\mdseries tidal-locking trimmed Lloyd};
+\node[tcapb] at ($(acc-south)+(0.9,-0.6)$) {accept?\\[-1pt]\mdseries sample cost lower by $>10^{-6}$};
+\node[tcapb] at ($(C-south)+(0.4,-0.6)$) {centres $C$};
+\end{tikzpicture}
