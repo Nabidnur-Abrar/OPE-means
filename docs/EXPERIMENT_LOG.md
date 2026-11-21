@@ -368,7 +368,7 @@ the authors' own code (commit d820666, memory-only patch). Held-out datasets (CO
 for the first time. Tables: `python benchmarks/summarize_final.py`.
 
 **Headline.** On all 10 datasets OPE-means has a lower robust cost than every one of the authors' algorithms on
-every one of the 10 paper seeds (paired, same seed: 10/10 in each of the 58 dataset × baseline comparisons). Mean
+every one of the 10 paper seeds (paired, same seed: 10/10 in each of the 57 dataset × baseline comparisons [corrected from 58 during the write-up: 6 algorithms × 10 datasets, minus TIKMeans out of memory on 3]). Mean
 paired change vs OKMeans: SHUTTLE −20.6%, SKIN-5 −11.9%, SKIN-10 −12.0%, KDDFULL −14.9%, SUSY-5 −1.7%, SUSY-10
 −1.0%; held-out COVTYPE-5 −0.9%, COVTYPE-10 −0.6%, DEEP-5 −0.3%, DEEP-10 −0.4%. Time: faster than every OKMeans
 variant on the large datasets (KDDFULL 2.8 s vs 13-26 s, SUSY 5.2-5.9 s vs 13-32 s, DEEP 10 s vs 26-70 s), on par
@@ -692,3 +692,21 @@ runs are the closest to the best of any version (largest gap +0.095% on SUSY-5, 
 the fastest OKMeans variant (FAISS) on KDDFULL (3.8 vs 13 s), SUSY (11-12 vs 13-17.5 s) and DEEP (22 vs 26-27 s);
 **slower on COVTYPE** (6 vs 3.1-3.4 s; v3 took 2.3 s), where the data are just above the 500k sample size and get two
 starts plus Lévy flights.
+
+## Write-up and release (`paper_ope/`, Hugging Face `Nabidnur/OPE-means`)
+
+Technical report `paper_ope/opemeans.pdf`; every number, table and plotted point is generated from the raw result
+files by `paper_ope/make_data.py`. Checks made while writing it:
+
+* **Worst seed vs best baseline run.** OPE-means v5's worst paper seed is lower than the best of the 60 baseline runs
+  on all 10 datasets (margins: SHUTTLE −5.889%, SKIN-5 −0.081%, SKIN-10 −3.581%, KDDFULL −0.008%, SUSY-5 −0.074%,
+  SUSY-10 −0.309%, COVTYPE-5 −0.108%, COVTYPE-10 −0.095%, DEEP-5 −0.068%, DEEP-10 −0.076%). 570/570 paired runs won.
+* **Search traces** (`paper_ope/tools/trace_runs.py`; `local_search(trace=[...])` records each accepted move, diagnostics
+  only). The traced runs reproduce the v5 paper-seed-42 runs bit for bit on SHUTTLE, SKIN-10, KDDFULL and SUSY-10.
+  Measured on all rows, SUSY-10's two starts end 0.005% and 0.003% above the final cost: the 1.1% gap between their
+  *sample* costs was sample noise, and one accepted Lévy flight raised the full-data cost by 0.003% while lowering the
+  sample cost. This is why starts are compared on all rows.
+* **2-D illustration**: 10 of 40 OKMeans-style seeds end at 2.1–3.3× the optimal cost (two centres in one cluster,
+  one centre between two); OPE-means reaches the lowest cost of all 41 runs.
+* New tests `tests/test_opemeans.py`: eclipse kernels exact against brute force (k = 3, 5, 10; up to 4 changed
+  centres), tidal locking reaches Hamerly's fixed point, end-to-end v5, tracing changes nothing.
