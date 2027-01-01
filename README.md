@@ -1,19 +1,10 @@
----
-license: mit
-library_name: numpy
-pipeline_tag: other
-tags:
-  - clustering
-  - robust-clustering
-  - k-means
-  - outlier-detection
-  - unsupervised-learning
-  - local-search
-  - numba
-  - cpu
----
-
 # OPE-means — robust k-means without the seed lottery
+
+[![tests](https://github.com/Nabidnur-Abrar/OPE-means/actions/workflows/tests.yml/badge.svg)](https://github.com/Nabidnur-Abrar/OPE-means/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Hugging Face](https://img.shields.io/badge/Hugging%20Face-OPE--means-yellow.svg)](https://huggingface.co/Nabidnur/OPE-means)
+
+By **Nabidnur Abrar** (publishing this series as *Aryan*).
 
 **ARIES series, report #2.** OPE-means solves *k-means with outliers* (choose `k` centres, drop the `z` farthest
 points, minimise the k-means cost of the rest). On the benchmark of **OKMeans / OKMeans2 (Jiang & Zhou, NeurIPS 2026)**,
@@ -51,6 +42,23 @@ TIKMeans and k-means++.
 * **120/120** development runs reach the best solution found; a search **20× heavier** finds nothing better.
 * **Faster** than the fastest OKMeans variant on KDDFULL (3.4×), SUSY and DEEP; **slower** on SHUTTLE, SKIN
   and COVTYPE (see limitations).
+
+## Quick start
+
+```bash
+git clone https://github.com/Nabidnur-Abrar/OPE-means.git
+cd OPE-means
+pip install -r requirements.txt
+python -m pytest -q tests
+```
+
+```python
+import numpy as np
+from aries.opemeans import ope_means, OPE_V5, robust_cost
+X = np.load("my_data.npy").astype(np.float32)          # n x d
+C, cost, info = ope_means(X, k=10, z=int(0.01 * len(X)), seed=0, **OPE_V5)
+print(cost, robust_cost(X, C, int(0.01 * len(X))))
+```
 
 ## Why OKMeans plays a lottery, and how OPE-means stops it
 
@@ -92,17 +100,6 @@ sketch), Murmuration (density-peak + flock seeding), Compass (global-centre seed
 per-family funnel quotas, wider funnels, longer settling, Lévy split jumps. Three bugs found during development and
 their corrections are documented in the report (§6.5) and the log.
 
-## Rating (self-assessment, honest)
-
-| criterion | score | why |
-|---|---|---|
-| Quality vs the 2026 SOTA (OKMeans/OKMeans2) | **9.5 / 10** | wins 570/570 paired runs with the authors' own code; worst seed beats their best on 10/10 datasets |
-| Reliability (seed independence) | **9 / 10** | 120/120 dev runs at the best known solution; 95/100 paper runs (worst +0.095%) |
-| Speed | **7 / 10** | faster on the 5M-row datasets and DEEP; ~2× slower on COVTYPE, 1.4–4.5× slower on SHUTTLE/SKIN (all < 4 s) |
-| Rigor and reproducibility | **9.5 / 10** | official code, same machine, dev/report seed split, held-out data, every number generated from raw files, bugs disclosed |
-| Generality | **6 / 10** | tested for k ≤ 10 only; the O(k²) move set needs sampling for large k; no new approximation guarantee |
-| **Overall** | **8.5 / 10** | a near-deterministic, state-of-the-art robust k-means on this benchmark, with clear limits |
-
 ## Limitations
 
 * **Time:** on COVTYPE (587k rows, just above the 500k sample) OPE-means takes ~2× OKMeans (FAISS); on SHUTTLE and SKIN
@@ -111,18 +108,6 @@ their corrections are documented in the report (§6.5) and the log.
 * **Outlier F1** equals the best baseline within 0.012 on 8 datasets, 0.018 lower on SUSY-5, and 0.000 vs 0.171 on
   SHUTTLE (its "outliers" are the two smallest classes, not distant points). The objective is cost.
 * **No new guarantee**; v5 and the baselines' times come from different sessions on the same machine.
-
-## Quick start
-
-```python
-import numpy as np
-from aries.opemeans import ope_means, OPE_V5, robust_cost
-X = np.load("my_data.npy").astype(np.float32)          # n x d
-C, cost, info = ope_means(X, k=10, z=int(0.01 * len(X)), seed=0, **OPE_V5)
-print(cost, robust_cost(X, C, int(0.01 * len(X))))
-```
-
-Requirements: `pip install -r requirements.txt` (numpy, numba, faiss-cpu). Tests: `python -m pytest -q tests/`.
 
 ## Reproduce
 
@@ -159,3 +144,7 @@ python paper/make_data.py                                    # every number, tab
 
 Baseline: Jiang & Zhou, *Simple KNN-Based Outlier Detection Achieves Robust Clustering*, NeurIPS 2026
 (arXiv:2605.07130). PlotNeuralNet layer styles: H. Iqbal, MIT licence (`paper/PLOTNEURALNET_LICENSE`).
+
+## Contributing
+
+Bug reports and pull requests are welcome. See [`CONTRIBUTING.md`](CONTRIBUTING.md).

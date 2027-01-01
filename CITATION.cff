@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "OPE-means: Exhaustive Swap Search with Exact Eclipse Scoring Makes Robust k-Means Seed-Independent"
+type: software
+authors:
+  - family-names: Abrar
+    given-names: Nabidnur
+    alias: Aryan
+license: MIT
+date-released: 2026-11-21
+repository-code: "https://github.com/Nabidnur-Abrar/OPE-means"
