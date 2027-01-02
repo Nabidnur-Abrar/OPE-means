@@ -436,11 +436,25 @@ def local_search(S, C, zs, rng, screen_n=50_000, swap_iters=3, top=3, refine_ite
     return C, cost, n_moves
 
 
+def _check_input(X, k, z):
+    if X.ndim != 2:
+        raise ValueError(f"X must have shape (n, d), got {X.shape}")
+    for name, value in (("k", k), ("z", z)):
+        if not isinstance(value, (int, np.integer)):
+            raise ValueError(f"{name} must be a whole number, got {value}")
+    if k < 1 or z < 0 or k + z > len(X):
+        raise ValueError(f"need k >= 1, z >= 0 and k + z <= {len(X)} (the number of rows), got k={k}, z={z}")
+    if not np.isfinite(X).all():
+        raise ValueError("X contains NaN, infinity or a value too large for float32")
+
+
 def ope_means(X, k, z, seed=0, sample=200_000, passes=1, lloyd_iters=30, max_moves=10, proposals=1,
               force=False, starts=1, screen=False, ls=None, select="sample", seed_n=None, constellation=None, seeding="dsquared", colony=0,
               colony_n=50_000, resample=False, large_starts=1):
     """ls: optional dict of local_search() options; when given, the sample stage runs the exhaustive
     sample local search from every start, keeps the best start, then trims-Lloyd on all rows."""
+    X = np.ascontiguousarray(X, dtype=np.float32)
+    _check_input(X, k, z)
     if constellation is not None:
         return ope_constellation(X, k, z, seed=seed, **constellation)
     if ls is not None and "tidal_stop" in ls:
