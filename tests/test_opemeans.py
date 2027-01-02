@@ -89,3 +89,18 @@ def test_trace_does_not_change_the_result():
     b = om.ope_means(X, 5, z, seed=1, **cfg)
     assert a[1] == b[1] and np.array_equal(a[0], b[0])
     assert cfg["ls"]["trace"][0][0] == "start"
+
+
+@pytest.mark.parametrize("bad", [np.nan, np.inf])
+def test_bad_values_raise_instead_of_giving_a_unclear_error(bad):
+    x = np.random.default_rng(0).standard_normal((2000, 8)).astype("float32")
+    x[7, 3] = bad
+    with pytest.raises(ValueError, match="NaN"):
+        om.ope_means(x, 5, 10, **om.OPE_V5)
+
+
+@pytest.mark.parametrize("k", [0, -1, 2.5, 2001])
+def test_bad_k_says_what_is_allowed(k):
+    x = np.random.default_rng(0).standard_normal((2000, 8)).astype("float32")
+    with pytest.raises(ValueError, match="k"):
+        om.ope_means(x, k, 10, **om.OPE_V5)
